@@ -1,3 +1,23 @@
+"""
+Team Name: Chemtech
+Authors: Jun Cheng Li, Owen Xue and Kelvin He
+Last modification date: May 5
+
+Description:
+This code controls an automated titration system using a Raspberry Pi Pico W.
+The system measures pH values using a PH-4502C pH sensor module and an
+ADS1115 analog-to-digital converter, then automatically controls a servo
+motor to dispense titrant until the target pH is reached.
+
+Code Citation:
+Parts of the pH sensor reading and voltage conversion logic were developed
+with the help of the following blog post:
+
+Andrew Grabbs. "Cheap pH Meter for Raspberry Pi with ADS1115 and PH4502C"
+https://www.andrewgrabbs.com/interests/hydroponics/cheap-ph-meter-for-raspberry-pi-with-ads1115-and-ph4502c/
+Furthermore, the lcd logic were developped with the help of the artificial intelligence ChatGPT.
+"""
+
 from machine import Pin, PWM, I2C
 from pico_gpio_lcd import GpioLcd
 from ads1x15 import ADS1115
@@ -6,10 +26,26 @@ import time
 
 # ---------------- CUSTOM RESTART ----------------
 class EmergencyRestart(Exception):
+    """Custom exception used to restart the system after emergency stop."""
     pass
 
 
+
 # ---------------- LCD ----------------
+
+# AI TOOL USAGE DECLARATION
+# Date: May 1
+#
+# Portions of the LCD interface and LCD display handling
+# logic were generated with the assistance of ChatGPT.
+#
+# Prompt used:
+# "Generate me a Python code for a Raspberry Pi Pico W
+# using a 16x2 LCD. Include functions for displaying text, clearing the display,
+#moving the cursor, showing loading/progress messages during an
+#automated titration process.
+
+
 lcd = GpioLcd(
     rs_pin=Pin(0),
     enable_pin=Pin(1),
@@ -28,6 +64,8 @@ emergency_button = Pin(13, Pin.IN, Pin.PULL_UP)
 # ---------------- SERVO ----------------
 servo = PWM(Pin(15))
 servo.freq(50)
+
+
 
 # ---------------- ADS1115 ----------------
 i2c = I2C(0, scl=Pin(17), sda=Pin(16))
@@ -51,6 +89,11 @@ previous_ph = None
 
 # ---------------- SERVO ----------------
 def set_servo_angle(angle):
+    """
+    Sets the servo motor to a specified angle by converting
+    the angle into a PWM duty cycle signal.
+    """
+
     min_duty = 1638
     max_duty = 8192
     duty = int(min_duty + (angle / 180.0) * (max_duty - min_duty))
@@ -58,11 +101,21 @@ def set_servo_angle(angle):
 
 
 def stop_servo():
+    """
+    Stops the servo motor by disabling the PWM signal.
+    """
+
     servo.duty_u16(0)
 
 
 # ---------------- EMERGENCY ----------------
 def emergency_stop():
+    """
+    Immediately stops the titration system, disables the
+    servo motor, displays an emergency message on the LCD,
+    and waits for a restart command.
+    """
+
     global titration_active
 
     titration_active = False
@@ -84,6 +137,11 @@ def emergency_stop():
 
 # ---------------- HOLD FUNCTION ----------------
 def hold_to_continue(prompt1="Hold to continue", prompt2=""):
+    """
+    Waits for the user to hold the main button long enough
+    to confirm an action while displaying prompts on the LCD.
+    """
+
     total_blocks = 16
     hold_time = 0.4
     block_time = hold_time / total_blocks
@@ -136,6 +194,11 @@ def hold_to_continue(prompt1="Hold to continue", prompt2=""):
 
 # ---------------- HOLD FROM PRESSED ----------------
 def hold_from_pressed():
+    """
+    Detects whether the main button has been held long enough
+    to trigger a pause or confirmation action.
+    """
+
     total_blocks = 16
     hold_time = 0.4
     block_time = hold_time / total_blocks
@@ -163,6 +226,11 @@ def hold_from_pressed():
 
 # ---------------- PAUSE ----------------
 def pause_system():
+    """
+    Temporarily pauses the titration process and stops the
+    servo motor until the user resumes operation.
+    """
+
     global titration_active
 
     titration_active = False
@@ -175,7 +243,21 @@ def pause_system():
 
 
 # ---------------- PH ----------------
+# The pH sensor reading method, ADS1115 integration,
+# and voltage-to-pH conversion logic were developed
+# with reference to the following source:
+#
+# Andrew Grabbs
+# "Cheap pH Meter for Raspberry Pi with ADS1115 and PH4502C"
+# https://www.andrewgrabbs.com/interests/hydroponics/cheap-ph-meter-for-raspberry-pi-with-ads1115-and-ph4502c/
+# ---------------------------------------------------------
 def read_ph():
+    """
+    Reads analog pH data from the ADS1115 module, averages
+    multiple readings for stability, and converts the value
+    into a calibrated pH measurement.
+    """
+
     global titration_active
 
     total = 0
@@ -201,6 +283,11 @@ def read_ph():
 
 # ---------------- COUNTDOWN ----------------
 def countdown():
+    """
+    Displays a countdown on the LCD before the titration
+    process begins.
+    """
+
     for i in range(5, 0, -1):
 
         if emergency_button.value() == 0:
@@ -215,6 +302,10 @@ def countdown():
 
 # ---------------- CALIBRATION ----------------
 def calibration_mode():
+    """
+    Displays live pH readings to allow the user to verify
+    and calibrate the sensor before starting titration.
+    """
 
     hold_to_continue("Calibrate pH?", "Hold=Start")
 
@@ -239,6 +330,12 @@ def calibration_mode():
 
 # ---------------- TITRATION ----------------
 def titration():
+    """
+    Main titration control loop that continuously measures
+    pH and adjusts the servo motor flow rate until the
+    target pH endpoint is reached.
+    """
+
     global titration_active
     global initial_ph
     global previous_ph
@@ -314,6 +411,7 @@ def titration():
 # ---------------- MAIN LOOP ----------------
 while True:
     try:
+
         lcd.clear()
         lcd.putstr("Welcome")
         time.sleep(2)
